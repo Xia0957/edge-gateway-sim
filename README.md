@@ -1,22 +1,22 @@
-# 虚拟边缘采集节点与 Linux 网关自动化测试平台
+# edge-gateway-sim
 
-无硬件版补技能项目：Python 设备模拟器模拟传感器节点，Linux C 网关用 epoll 接收解析，pytest 做自动化故障注入测试。
+虚拟边缘采集节点与 Linux 网关自动化测试平台（无硬件版补技能项目）。
 
-## 第一周任务（协议与模拟器）
+用 Python 设备模拟器模拟传感器节点上报数据，自定义二进制协议封装，
+TCP 传输，接收端流式解析；通过故障注入验证噪声、半包、CRC 错误等异常场景下的恢复能力。
 
-- [ ] 读懂 `docs/protocol.md`，能口头讲清每个字段和设计取舍
-- [ ] 实现 `simulator/protocol.py` 中的 `crc16_modbus`、`encode_frame`、`FrameParser`
-- [ ] 通过 `tests/test_protocol.py` 全部用例
-- [ ] 实现模拟器：每秒发送一帧传感器数据 + 每 3 秒心跳，先走 TCP（127.0.0.1:9000）
-- [ ] 实现故障注入开关：噪声字节、半包拆分、粘包、CRC 错误、超长帧、断线重连
-- [ ] 用 socat 建虚拟串口对，模拟器改走串口发送（可选，时间够再做）
-- [ ] 写模拟器使用说明，代码提交 Git（本地仓库即可）
+## 已完成
 
-验收：模拟器稳定发正常帧；每种异常都能按开关注入；协议文档与代码一致。
+- 自定义协议：帧头 AA 55 + 版本 + 命令 + 序号 + 长度 + 载荷 + CRC16-MODBUS，见 `docs/protocol.md`
+- 流式解析器 `FrameParser`：处理噪声字节、半包、粘包、CRC 错误、超长帧重同步，并统计异常计数
+- 设备模拟器 `simulator/device_sim.py`：每秒上报一帧传感器数据（温度/湿度/光照/ADC），每 5 秒一帧心跳
+- 故障注入：周期性注入噪声字节、坏 CRC、半帧拆分，验证接收端恢复行为
+- TCP 接收端 `simulator/tcp_receiver.py`：监听 9000 端口，解析并打印传感器读数
+- pytest 自动化测试 11 条，覆盖协议编解码与故障注入场景
 
-## 目录
+## 运行
 
-- `docs/protocol.md`：协议规范
-- `simulator/`：Python 设备模拟器
-- `tests/`：协议单元测试
-- `gateway/`：第二周的 C 网关（待建）
+```bash
+python -m simulator.tcp_receiver   # 终端 1：先启动接收端
+python -m simulator.device_sim     # 终端 2：再启动模拟器
+python -m pytest -q                # 运行测试
