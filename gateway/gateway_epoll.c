@@ -41,6 +41,7 @@ struct client {
 };
 
 static struct client clients[MAX_CLIENTS];
+static FILE *log_fp = NULL;  /* sensor data log (CSV) */
 
 static struct client *find_client(int fd) {
     for (int i = 0; i < MAX_CLIENTS; i++)
@@ -77,6 +78,12 @@ static void handle_frame(int fd, unsigned char cmd, unsigned short seq,
         unsigned short adc = payload[8] | (payload[9] << 8);
         printf("[fd=%d] [sensor] seq=%u temp=%.2fC hum=%.2f%% lux=%u adc=%u\n",
                fd, seq, temp_raw / 100.0, hum_raw / 100.0, lux, adc);
+        if (log_fp) {
+            fprintf(log_fp, "%ld,%d,%u,%.2f,%.2f,%u,%u\n",
+                    (long)time(NULL), fd, seq,
+                    temp_raw / 100.0, hum_raw / 100.0, lux, adc);
+            fflush(log_fp);
+        }
     } else {
         printf("[fd=%d] [unknown] cmd=0x%02x seq=%u len=%u\n", fd, cmd, seq, len);
     }
@@ -144,6 +151,9 @@ int main(void) {
         perror("epoll_ctl"); return 1;
     }
 
+    log_fp = fopen("sensor_log.csv", "a");
+    if (log_fp && ftell(log_fp) == 0)
+        fprintf(log_fp, "timestamp,fd,seq,temp_c,hum_pct,lux,adc\n");
     printf("gateway (epoll) listening on 9000, waiting for simulators...\n");
     fflush(stdout);
 
