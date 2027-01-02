@@ -14,9 +14,11 @@
 #include <arpa/inet.h>
 #include <sys/socket.h>
 #include <sys/epoll.h>
+#include <time.h>
 
 #define MAX_CLIENTS 64
 #define MAX_EVENTS 64
+#define HEARTBEAT_TIMEOUT_SEC 12
 
 static unsigned short crc16_modbus(const unsigned char *data, size_t len) {
     unsigned short crc = 0xFFFF;
@@ -35,6 +37,7 @@ struct client {
     int fd;
     unsigned char buf[4096];
     size_t len;
+    time_t last_seen;  /* last time any data arrived from this client */
 };
 
 static struct client clients[MAX_CLIENTS];
@@ -50,6 +53,7 @@ static struct client *add_client(int fd) {
         if (clients[i].fd == -1) {
             clients[i].fd = fd;
             clients[i].len = 0;
+            clients[i].last_seen = time(NULL);
             return &clients[i];
         }
     }
@@ -146,7 +150,7 @@ int main(void) {
     struct epoll_event events[MAX_EVENTS];
     while (1) {
         /* 睡在这里等，谁有动静就被叫醒，返回有动静的个数 */
-        int ready = epoll_wait(epfd, events, MAX_EVENTS, -1);
+        int ready = epoll_wait(epfd, events, MAX_EVENTS, 1000);
         if (ready < 0) { perror("epoll_wait"); break; }
 
         for (int i = 0; i < ready; i++) {
@@ -177,8 +181,22 @@ int main(void) {
                     remove_client(fd);
                     close(fd);
                 } else if (c) {
+                    c->last_seen = time(NULL);
                     feed_stream(c, buf, (size_t)n);
                 }
+            }
+        }
+        /* heartbeat timeout sweep: drop clients silent for too long */
+        time_t now = time(NULL);
+        for (int i = 0; i < MAX_CLIENTS; i++) {
+            if (clients[i].fd != -1 &&
+                now - clients[i].last_seen > HEARTBEAT_TIMEOUT_SEC) {
+                printf("[fd=%d] heartbeat timeout, disconnecting\n", clients[i].fd);
+                fflush(stdout);
+                epoll_ctl(epfd, EPOLL_CTL_DEL, clients[i].fd, NULL);
+                close(clients[i].fd);
+                clients[i].fd = -1;
+                clients[i].len = 0;
             }
         }
     }
