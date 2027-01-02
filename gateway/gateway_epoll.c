@@ -1,12 +1,6 @@
 /* edge-gateway-sim: epoll 多客户端版
  *
- * 和单客户端版的区别只有三处，其余协议解析逻辑完全一样：
- *   1. 不再阻塞在 accept() 上等一个客户端，而是用 epoll 同时盯
- *      监听 socket 和所有已连接的客户端，谁有数据就处理谁。
- *   2. 每个客户端有自己独立的流缓冲区（struct client 里的 buf）。
- *      这点很关键：如果所有客户端共用一个缓冲区，A 的半帧和
- *      B 的整帧会搅在一起，解析就全乱了。
- *   3. 日志带上 fd 号，这样两个模拟器同时发数据时能分清是谁的。
+ * epoll 多客户端网关：同时监听监听 socket 与所有已连接客户端，每客户端独立流缓冲区，避免半帧互相干扰；日志带 fd 号区分来源
  */
 #include <stdio.h>
 #include <string.h>
@@ -90,7 +84,7 @@ static void handle_frame(int fd, unsigned char cmd, unsigned short seq,
     fflush(stdout);
 }
 
-/* 和单客户端版一模一样的流式解析，只是缓冲区换成这个客户端自己的 */
+/* 流式解析：使用该客户端自己的缓冲区 */
 static void feed_stream(struct client *c, const unsigned char *data, size_t n) {
     if (c->len + n > sizeof(c->buf)) c->len = 0;
     memcpy(c->buf + c->len, data, n);

@@ -1,6 +1,4 @@
 """协议编解码：帧格式见 docs/protocol.md。
-
-第一周任务：把三个 TODO 实现出来，通过 tests/test_protocol.py。
 """
 import struct
 
